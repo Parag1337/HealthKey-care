@@ -27,5 +27,8 @@ export const env = {
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY?.trim() || '',
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET?.trim() || '',
   cloudinarySimulation: process.env.CLOUDINARY_SIMULATION === 'true',
-  cloudinarySimFailUploads: process.env.CLOUDINARY_SIM_FAIL_UPLOADS === 'true'
+  cloudinarySimFailUploads: process.env.CLOUDINARY_SIM_FAIL_UPLOADS === 'true',
+  aiApiUrl: process.env.HEALTHKEY_AI_API_URL?.trim() || '',
+  aiApiKey: process.env.HEALTHKEY_AI_API_KEY?.trim() || '',
+  aiTimeoutMs: readInt('HEALTHKEY_AI_TIMEOUT_MS', 120000)
 };

@@ -30,6 +30,21 @@ export interface User {
   address?: string;
 }
 
+export interface MedicalObservation {
+  parameterName: string;
+  rawValue: string;
+  numericValue: number | null;
+  unit: string | null;
+  referenceRange: string | null;
+  abnormalFlag: string | null;
+  date: string | null;
+  sourceDocument: string;
+  sourceText: string;
+  category: string;
+  extractionConfidence: number;
+  uncertain: boolean;
+}
+
 export interface MedicalRecord {
   _id: string;
   patientId: string;
@@ -44,6 +59,25 @@ export interface MedicalRecord {
   sha256Hash: string;
   blockchainTxId?: string;
   verificationStatus: 'pending' | 'verified' | 'failed';
+  aiProcessingStatus?: 'not_started' | 'processing' | 'completed' | 'failed';
+  aiSummary?: string;
+  aiOutputType?: string;
+  basicChecksPassed?: boolean;
+  structuredMedicalData?: {
+    patientId: string;
+    observations: MedicalObservation[];
+    missingInformation: string[];
+    warnings: string[];
+    contradictions: string[];
+  };
+  medicalObservations?: MedicalObservation[];
+  verifiedTrends?: Record<string, unknown>;
+  missingInformation?: string[];
+  ocrWarnings?: string[];
+  contradictions?: string[];
+  clinicianReviewStatus?: 'pending' | 'approved' | 'rejected';
+  aiError?: string;
+  aiProcessedAt?: string;
   uploadedByInfo?: { name: string; role: Role };
   createdAt: string;
   updatedAt: string;

@@ -41,8 +41,13 @@ const resolveSchema = z.object({
   token: z.string().min(10).max(256)
 });
 
-router.post('/resolve-qr', auth, authorize('patient'), async (req: AuthRequest, res) => {
+router.post('/resolve-qr', auth, async (req: AuthRequest, res) => {
   try {
+    if (req.user?.role !== 'patient') {
+      return res.status(403).json({
+        message: 'This doctor link is for patient accounts. Sign out of the doctor account and sign in as a patient.'
+      });
+    }
     const { token } = resolveSchema.parse(req.body);
     const resolved = await resolveQrToken(token);
     if (!resolved) {

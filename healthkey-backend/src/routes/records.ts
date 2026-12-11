@@ -11,6 +11,7 @@ import { recordAudit, auditActor } from '../services/auditService.js';
 import { RECORD_CATEGORIES } from '../constants/index.js';
 import { env } from '../config/env.js';
 import crypto from 'crypto';
+import { processMedicalRecord } from '../services/recordAiProcessor.js';
 
 const router = express.Router();
 
@@ -125,9 +126,11 @@ router.post(
         return res.status(500).json({ message: 'We could not save your document. Please try again.' });
       }
 
+      await processMedicalRecord(record);
       const doc = record.toObject();
       delete (doc as any).storedFilename;
       delete (doc as any).cloudinarySecureUrl;
+      delete (doc as any).ocrText;
       res.status(201).json(doc);
     } catch (err: any) {
       if (asset && record) {
@@ -176,6 +179,37 @@ router.get('/patient/:patientId', auth, requirePatientAccess('records'), async (
   }
 });
 
+router.get('/observations/my', auth, authorize('patient'), async (req: AuthRequest, res) => {
+  try {
+    const records = await MedicalRecord.find({ patientId: req.user!._id })
+      .select('title originalFilename structuredMedicalData medicalObservations createdAt');
+    const observations = records.flatMap((record: any) =>
+      (record.medicalObservations?.length
+        ? record.medicalObservations
+        : record.structuredMedicalData?.observations || [])
+    );
+    res.json({ observations, reportCount: records.length });
+  } catch (err: any) {
+    res.status(500).json({ message: 'Could not load medical observations.' });
+  }
+});
+
+router.get('/observations/patient/:patientId', auth, requirePatientAccess('records'), async (req: AuthRequest, res) => {
+  try {
+    patientIdSchema.parse(req.params);
+    const records = await MedicalRecord.find({ patientId: req.params.patientId })
+      .select('title originalFilename structuredMedicalData medicalObservations createdAt');
+    const observations = records.flatMap((record: any) =>
+      (record.medicalObservations?.length
+        ? record.medicalObservations
+        : record.structuredMedicalData?.observations || [])
+    );
+    res.json({ observations, reportCount: records.length });
+  } catch (err: any) {
+    res.status(500).json({ message: 'Could not load medical observations.' });
+  }
+});
+
 router.get('/asset', async (req: AuthRequest, res) => {
   try {
     const { asset, sig, exp } = req.query as { asset?: string; sig?: string; exp?: string };
@@ -198,6 +232,15 @@ router.get('/:id', auth, requireRecordAccess, async (req: AuthRequest, res) => {
     res.json(serializeRecord(req.record!));
   } catch (err: any) {
     res.status(500).json({ message: 'Could not load record.' });
+  }
+});
+
+router.post('/:id/process', auth, requireRecordAccess, async (req: AuthRequest, res) => {
+  try {
+    const record = await processMedicalRecord(req.record!, true);
+    res.json(serializeRecord(record));
+  } catch (err: any) {
+    res.status(500).json({ message: err.message || 'Could not process this document.' });
   }
 });
 
@@ -325,7 +368,7 @@ router.delete('/:id', auth, authorize('patient'), async (req: AuthRequest, res) 
 
 function serializeRecord(record: any) {
   const doc = record.toObject ? record.toObject() : record;
-  const { storedFilename, cloudinarySecureUrl, ...rest } = doc;
+  const { storedFilename, cloudinarySecureUrl, ocrText, ...rest } = doc;
   return rest;
 }
 

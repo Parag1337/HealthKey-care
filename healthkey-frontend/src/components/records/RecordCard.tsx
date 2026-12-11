@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FileText, Eye, Download, Trash2, Loader2, ShieldCheck, ShieldAlert, Lock } from 'lucide-react';
-import { MedicalRecord, RECORD_CATEGORY_LABELS, VerificationResult } from '../../types';
+import { FileText, Eye, Download, Trash2, Loader2, ShieldCheck, ShieldAlert, Lock, Sparkles } from 'lucide-react';
+import { MedicalObservation, MedicalRecord, RECORD_CATEGORY_LABELS, VerificationResult } from '../../types';
 import { cn } from '../../lib/cn';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -175,6 +175,152 @@ export function useRecordFile(record: MedicalRecord | null) {
   return { objectUrl, loading, error };
 }
 
+export function ObservationSummaryPanel({
+  observations,
+  reportCount
+}: {
+  observations: MedicalObservation[];
+  reportCount: number;
+}) {
+  if (observations.length === 0) return null;
+  const grouped = observations.reduce<Record<string, MedicalObservation[]>>((groups, observation) => {
+    const category = observation.category || 'Other';
+    groups[category] = [...(groups[category] || []), observation];
+    return groups;
+  }, {});
+
+  return (
+    <section className="rounded-2xl border border-ink-200 bg-white p-4 shadow-soft" aria-label="Extracted medical observations">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink-800">Extracted medical observations</p>
+          <p className="mt-0.5 text-xs text-ink-400">Combined across {reportCount} report(s); original sources are preserved.</p>
+        </div>
+        <Badge variant="warning">{observations.length} observations</Badge>
+      </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {Object.entries(grouped).map(([category, items]) => (
+          <div key={category} className="rounded-lg border border-ink-100 bg-ink-50/40 p-3">
+            <p className="text-xs font-semibold text-ink-700">{category}</p>
+            <ul className="mt-2 space-y-1.5">
+              {items.map((observation, index) => (
+                <li key={`${observation.parameterName}-${observation.sourceDocument}-${index}`} className="text-xs text-ink-600">
+                  <span className="font-medium text-ink-700">{observation.parameterName}</span>
+                  : {observation.rawValue}{observation.unit ? ` ${observation.unit}` : ''}
+                  {observation.referenceRange ? ` · Ref. ${observation.referenceRange}` : ''}
+                  {observation.abnormalFlag ? ` · ${observation.abnormalFlag}` : ''}
+                  {observation.uncertain ? ' · Manual review' : ''}
+                  <span className="block text-[10px] text-ink-400">
+                    {observation.date || 'Date not identified'} · {observation.sourceDocument} · {observation.extractionConfidence}% confidence
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AiSummaryPanel({ record }: { record: MedicalRecord }) {
+  const structured = record.structuredMedicalData;
+  const trends = record.verifiedTrends;
+  const observations = record.medicalObservations || structured?.observations || [];
+  const groupedObservations = observations.reduce<Record<string, typeof observations>>((groups, observation) => {
+    const key = observation.category || 'Other';
+    groups[key] = [...(groups[key] || []), observation];
+    return groups;
+  }, {});
+
+  if (record.aiProcessingStatus === 'processing' || record.aiProcessingStatus === 'not_started') {
+    return (
+      <aside className="rounded-lg border border-ink-200 bg-white p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink-700">
+          <Loader2 className="h-4 w-4 animate-spin" /> AI summary processing
+        </div>
+        <p className="mt-2 text-xs text-ink-500">The original document remains safely stored while processing is in progress.</p>
+      </aside>
+    );
+  }
+
+  if (record.aiProcessingStatus === 'failed') {
+    return (
+      <aside className="rounded-lg border border-red-200 bg-red-50 p-4">
+        <p className="text-sm font-semibold text-red-700">AI summary unavailable</p>
+        <p className="mt-2 text-xs text-red-700">{record.aiError || 'Processing failed. The original document is still available.'}</p>
+      </aside>
+    );
+  }
+
+  if (!record.aiSummary) return null;
+
+  return (
+    <aside className="max-h-[70vh] space-y-3 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50/40 p-4">
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-amber-700" />
+        <p className="text-sm font-semibold text-ink-800">AI-generated summary</p>
+      </div>
+      <p className="whitespace-pre-wrap text-xs leading-5 text-ink-700">{record.aiSummary}</p>
+      <p className="rounded border border-amber-200 bg-white px-2 py-1.5 text-[11px] text-amber-800">
+        Experimental output. Clinician review is required before clinical use.
+      </p>
+      {record.basicChecksPassed !== undefined && (
+        <p className="text-[11px] text-ink-500">
+          Basic API checks: {record.basicChecksPassed ? 'passed' : 'not passed'} · Review status: {record.clinicianReviewStatus || 'pending'}
+        </p>
+      )}
+      {trends && typeof trends === 'object' && (trends as any).available && (
+        <div className="border-t border-amber-200 pt-3">
+          <p className="text-xs font-semibold text-ink-700">Compatible numerical changes</p>
+          <ul className="mt-1 space-y-1 text-xs text-ink-600">
+            {(trends as any).trends?.map((trend: any, index: number) => (
+              <li key={index}>
+                {trend.parameterName}: {trend.numericChange >= 0 ? '+' : ''}{trend.numericChange} {trend.unit}
+                {' '}· {trend.comparison}
+                <span className="block text-[10px] text-ink-400">
+                  Sources: {trend.sourceDocuments?.join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {Object.entries(groupedObservations).map(([category, categoryObservations]) => (
+        <div key={category} className="border-t border-amber-200 pt-3">
+          <p className="text-xs font-semibold text-ink-700">{category}</p>
+          <ul className="mt-1 space-y-1.5 text-xs text-ink-600">
+            {categoryObservations.map((observation, index) => (
+              <li key={`${observation.parameterName}-${index}`} className="rounded border border-ink-100 bg-white px-2 py-1.5">
+                <span className="font-medium text-ink-700">{observation.parameterName}</span>
+                {' '}: {observation.rawValue}
+                {observation.unit ? ` ${observation.unit}` : ''}
+                {observation.referenceRange ? ` · Reference ${observation.referenceRange}` : ''}
+                {observation.abnormalFlag ? ` · Flag ${observation.abnormalFlag}` : ''}
+                {observation.date ? ` · ${observation.date}` : ''}
+                {observation.uncertain ? ' · Manual review required' : ''}
+                <span className="block text-[10px] text-ink-400">
+                  Source: {observation.sourceDocument} · Confidence {observation.extractionConfidence}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {(record.missingInformation?.length || record.ocrWarnings?.length || record.contradictions?.length) ? (
+        <div className="border-t border-amber-200 pt-3">
+          <p className="text-xs font-semibold text-ink-700">Warnings and missing information</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-ink-600">
+            {[...(record.missingInformation || []), ...(record.ocrWarnings || []), ...(record.contradictions || [])].map((warning, index) => (
+              <li key={index}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </aside>
+  );
+}
+
 export function RecordViewerModal({
   record,
   onClose
@@ -227,12 +373,15 @@ export function RecordViewerModal({
         </div>
       )}
       {objectUrl && !loading && (
-        <div className={cn('overflow-hidden rounded-lg border border-ink-200 bg-ink-50', isPdf ? 'h-[70vh]' : 'flex items-center justify-center p-4')}>
-          {isPdf ? (
-            <iframe title="Document preview" src={objectUrl} className="h-full w-full" />
-          ) : (
-            <img src={objectUrl} alt={record?.title || 'Medical document'} className="max-h-[70vh] max-w-full rounded object-contain" />
-          )}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className={cn('overflow-hidden rounded-lg border border-ink-200 bg-ink-50', isPdf ? 'h-[70vh]' : 'flex items-center justify-center p-4')}>
+            {isPdf ? (
+              <iframe title="Document preview" src={objectUrl} className="h-full w-full" />
+            ) : (
+              <img src={objectUrl} alt={record?.title || 'Medical document'} className="max-h-[70vh] max-w-full rounded object-contain" />
+            )}
+          </div>
+          {record && <AiSummaryPanel record={record} />}
         </div>
       )}
     </Modal>

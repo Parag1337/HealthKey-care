@@ -5,7 +5,8 @@ import { MedicalRecord } from '../../types';
 import { Select } from '../../components/ui/Field';
 import { SkeletonList } from '../../components/ui/Skeleton';
 import { EmptyState, ErrorState } from '../../components/ui/Feedback';
-import { RecordCard, RecordViewerModal, NoAccessNotice } from '../../components/records/RecordCard';
+import { ObservationSummaryPanel, RecordCard, RecordViewerModal, NoAccessNotice } from '../../components/records/RecordCard';
+import { MedicalObservation } from '../../types';
 import { useActiveAccessPermissions } from '../../hooks/useActiveAccess';
 
 export const DoctorRecordsPage = () => {
@@ -15,6 +16,8 @@ export const DoctorRecordsPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [viewing, setViewing] = useState<MedicalRecord | null>(null);
+  const [observations, setObservations] = useState<MedicalObservation[]>([]);
+  const [observationReportCount, setObservationReportCount] = useState(0);
 
   useEffect(() => {
     if (!patientId && patients.length > 0) {
@@ -29,6 +32,9 @@ export const DoctorRecordsPage = () => {
       try {
         const res = await recordsAPI.getPatientRecords(id);
         setRecords(res.data);
+        const observationRes = await recordsAPI.getPatientObservations(id);
+        setObservations(observationRes.data.observations);
+        setObservationReportCount(observationRes.data.reportCount);
       } catch (err) {
         setError(getErrorMessage(err, 'Could not load records.'));
       } finally {
@@ -74,18 +80,28 @@ export const DoctorRecordsPage = () => {
 
           {!recordsAllowed ? (
             <NoAccessNotice label="Medical Records" />
-          ) : loading ? (
-            <SkeletonList rows={4} />
-          ) : error ? (
-            <ErrorState message={error} onRetry={() => patientId && load(patientId)} />
-          ) : records.length === 0 ? (
-            <EmptyState title="No records shared" description="This patient has not uploaded any medical records yet." />
           ) : (
+            <>
+              {observations.length > 0 && (
+                <ObservationSummaryPanel
+                  observations={observations}
+                  reportCount={observationReportCount}
+                />
+              )}
+              {loading ? (
+            <SkeletonList rows={4} />
+              ) : error ? (
+            <ErrorState message={error} onRetry={() => patientId && load(patientId)} />
+              ) : records.length === 0 ? (
+            <EmptyState title="No records shared" description="This patient has not uploaded any medical records yet." />
+              ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {records.map((r) => (
                 <RecordCard key={r._id} record={r} onView={setViewing} />
               ))}
             </div>
+              )}
+            </>
           )}
         </>
       )}

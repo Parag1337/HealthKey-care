@@ -51,8 +51,13 @@ const requestSchema = z
     message: 'Select at least one type of information to share.'
   });
 
-router.post('/request', auth, authorize('patient'), async (req: AuthRequest, res) => {
+router.post('/request', auth, async (req: AuthRequest, res) => {
   try {
+    if (req.user?.role !== 'patient') {
+      return res.status(403).json({
+        message: 'Only patient accounts can send doctor access requests.'
+      });
+    }
     const validated = requestSchema.parse(req.body);
 
     let doctorId = validated.doctorId;

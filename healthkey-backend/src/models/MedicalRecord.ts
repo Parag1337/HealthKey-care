@@ -27,7 +27,46 @@ const medicalRecordSchema = new Schema<MedicalRecordDocument>(
       type: String,
       enum: ['pending', 'verified', 'failed'],
       default: 'pending'
-    }
+    },
+    aiProcessingStatus: {
+      type: String,
+      enum: ['not_started', 'processing', 'completed', 'failed'],
+      default: 'not_started',
+      index: true
+    },
+    aiSummary: String,
+    aiOutputType: String,
+    basicChecksPassed: Boolean,
+    ocrText: String,
+    ocrConfidence: Number,
+    structuredMedicalData: Schema.Types.Mixed,
+    medicalObservations: [
+      {
+        parameterName: String,
+        rawValue: String,
+        numericValue: Schema.Types.Mixed,
+        unit: String,
+        referenceRange: String,
+        abnormalFlag: String,
+        date: String,
+        sourceDocument: String,
+        sourceText: String,
+        category: String,
+        extractionConfidence: Number,
+        uncertain: Boolean
+      }
+    ],
+    verifiedTrends: Schema.Types.Mixed,
+    missingInformation: [String],
+    ocrWarnings: [String],
+    contradictions: [String],
+    clinicianReviewStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending'
+    },
+    aiError: String,
+    aiProcessedAt: Date
   },
   { timestamps: true }
 );

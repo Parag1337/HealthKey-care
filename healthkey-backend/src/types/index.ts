@@ -166,6 +166,34 @@ export interface IMedicalRecord {
   sha256Hash: string;
   blockchainTxId?: string;
   verificationStatus: VerificationStatus;
+  aiProcessingStatus?: 'not_started' | 'processing' | 'completed' | 'failed';
+  aiSummary?: string;
+  aiOutputType?: string;
+  basicChecksPassed?: boolean;
+  ocrText?: string;
+  ocrConfidence?: number;
+  structuredMedicalData?: Record<string, unknown>;
+  medicalObservations?: {
+    parameterName: string;
+    rawValue: string;
+    numericValue: number | null;
+    unit: string | null;
+    referenceRange: string | null;
+    abnormalFlag: string | null;
+    date: string | null;
+    sourceDocument: string;
+    sourceText: string;
+    category: string;
+    extractionConfidence: number;
+    uncertain: boolean;
+  }[];
+  verifiedTrends?: Record<string, unknown>;
+  missingInformation?: string[];
+  ocrWarnings?: string[];
+  contradictions?: string[];
+  clinicianReviewStatus?: 'pending' | 'approved' | 'rejected';
+  aiError?: string;
+  aiProcessedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

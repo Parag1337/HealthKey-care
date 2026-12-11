@@ -8,7 +8,8 @@ import { EmptyState, ErrorState } from '../../components/ui/Feedback';
 import { ConfirmDialog } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
 import { UploadRecordModal } from '../../components/records/UploadRecordModal';
-import { RecordCard, RecordViewerModal, VerifyModal } from '../../components/records/RecordCard';
+import { ObservationSummaryPanel, RecordCard, RecordViewerModal, VerifyModal } from '../../components/records/RecordCard';
+import { MedicalObservation } from '../../types';
 
 export const PatientRecordsPage = () => {
   const [records, setRecords] = useState<MedicalRecord[]>([]);
@@ -18,6 +19,8 @@ export const PatientRecordsPage = () => {
   const [viewing, setViewing] = useState<MedicalRecord | null>(null);
   const [verifying, setVerifying] = useState<MedicalRecord | null>(null);
   const [deleting, setDeleting] = useState<MedicalRecord | null>(null);
+  const [observations, setObservations] = useState<MedicalObservation[]>([]);
+  const [observationReportCount, setObservationReportCount] = useState(0);
   const { success, error: toastError } = useToast();
 
   const load = useCallback(async () => {
@@ -26,6 +29,9 @@ export const PatientRecordsPage = () => {
     try {
       const res = await recordsAPI.getMyRecords();
       setRecords(res.data);
+      const observationRes = await recordsAPI.getMyObservations();
+      setObservations(observationRes.data.observations);
+      setObservationReportCount(observationRes.data.reportCount);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -60,6 +66,13 @@ export const PatientRecordsPage = () => {
           <Plus className="h-4 w-4" /> Upload Record
         </Button>
       </div>
+
+      {observations.length > 0 && (
+        <ObservationSummaryPanel
+          observations={observations}
+          reportCount={observationReportCount}
+        />
+      )}
 
       {loading && <SkeletonList rows={4} />}
       {error && !loading && <ErrorState message={error} onRetry={load} />}

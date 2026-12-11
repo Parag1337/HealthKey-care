@@ -10,6 +10,7 @@ import {
   DoctorProfileView,
   DoctorRegisterPayload,
   MedicalRecord,
+  MedicalObservation,
   PatientRegisterPayload,
   Prescription,
   QrCodeInfo,
@@ -70,9 +71,6 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
       !error.config?.url?.includes('/auth/login')
     ) {
       return 'Your session has expired. Please sign in again.';
-    }
-    if (error.response?.status === 403 && data?.message === 'Not authorized to access this route') {
-      return 'You do not have permission to access this page.';
     }
     if (data?.message) return data.message;
     if (error.code === 'ERR_NETWORK') {
@@ -167,6 +165,12 @@ export const recordsAPI = {
     }),
   getMyRecords: () => api.get<MedicalRecord[]>('/records/my'),
   getPatientRecords: (patientId: string) => api.get<MedicalRecord[]>(`/records/patient/${patientId}`),
+  getMyObservations: () =>
+    api.get<{ observations: MedicalObservation[]; reportCount: number }>('/records/observations/my'),
+  getPatientObservations: (patientId: string) =>
+    api.get<{ observations: MedicalObservation[]; reportCount: number }>(
+      `/records/observations/patient/${patientId}`
+    ),
   getRecord: (id: string) => api.get<MedicalRecord>(`/records/${id}`),
   getFileBlob: (id: string, download = false) =>
     api.get<Blob>(`/records/${id}/file`, {
@@ -174,6 +178,7 @@ export const recordsAPI = {
       responseType: 'blob'
     }),
   deleteRecord: (id: string) => api.delete<{ message: string }>(`/records/${id}`),
+  processRecord: (id: string) => api.post<MedicalRecord>(`/records/${id}/process`),
   getDigest: (id: string) =>
     api.get<{ matches: boolean; storedHash: string; currentHash: string; transaction: BlockchainTx | null }>(
       `/records/${id}/digest`
