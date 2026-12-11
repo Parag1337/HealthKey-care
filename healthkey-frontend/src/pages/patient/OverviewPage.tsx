@@ -1,28 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity,
   ArrowRight,
   FileText,
-  HeartPulse,
   QrCode,
   ScrollText,
-  ShieldCheck,
-  FileClock
+  ShieldCheck
 } from 'lucide-react';
 import {
   accessAPI,
-  auditAPI,
   getErrorMessage,
   recordsAPI,
-  prescriptionsAPI,
-  vitalsAPI
+  prescriptionsAPI
 } from '../../lib/api';
-import { AccessRequest, AuditEvent, MedicalRecord, Prescription, Vital } from '../../types';
+import { AccessRequest, MedicalRecord, Prescription } from '../../types';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { SkeletonList } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/Feedback';
-import { formatDate, formatDateTime, countdownLabel } from '../../lib/format';
+import { formatDate, countdownLabel } from '../../lib/format';
 import { AccessStatusBadge } from '../../components/ui/StatusBadge';
 import { IntegrityBadge } from '../../components/records/RecordCard';
 import { RECORD_CATEGORY_LABELS } from '../../types';
@@ -63,9 +58,7 @@ function StatCard({
 export const PatientOverviewPage = () => {
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [vitals, setVitals] = useState<Vital[]>([]);
   const [activeAccess, setActiveAccess] = useState<AccessRequest[]>([]);
-  const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -73,18 +66,14 @@ export const PatientOverviewPage = () => {
     setLoading(true);
     setError('');
     try {
-      const [r, p, v, a, au] = await Promise.all([
+      const [recordsResult, prescriptionsResult, accessResult] = await Promise.all([
         recordsAPI.getMyRecords(),
         prescriptionsAPI.getMyPrescriptions(),
-        vitalsAPI.getMyVitals(),
-        accessAPI.getActive(),
-        auditAPI.getMyAudit()
+        accessAPI.getActive()
       ]);
-      setRecords(r.data);
-      setPrescriptions(p.data);
-      setVitals(v.data);
-      setActiveAccess(a.data);
-      setAudit(au.data);
+      setRecords(recordsResult.data);
+      setPrescriptions(prescriptionsResult.data);
+      setActiveAccess(accessResult.data);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -107,8 +96,6 @@ export const PatientOverviewPage = () => {
 
   if (error) return <ErrorState message={error} onRetry={load} />;
 
-  const latestVital = vitals[0];
-
   return (
     <div className="space-y-6">
       <div>
@@ -116,11 +103,28 @@ export const PatientOverviewPage = () => {
         <p className="page-subtitle">Here is your health at a glance.</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard icon={<FileText className="h-5 w-5" />} label="Medical Records" value={records.length} to="/dashboard/records" accent="bg-emerald-50 text-emerald-700" />
-        <StatCard icon={<ScrollText className="h-5 w-5" />} label="Prescriptions" value={prescriptions.length} to="/dashboard/prescriptions" accent="bg-sky-50 text-sky-700" />
-        <StatCard icon={<Activity className="h-5 w-5" />} label="Vital Readings" value={vitals.length} to="/dashboard/vitals" accent="bg-violet-50 text-violet-700" />
-        <StatCard icon={<ShieldCheck className="h-5 w-5" />} label="Active Access" value={activeAccess.length} to="/dashboard/access" accent="bg-amber-50 text-amber-700" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <StatCard
+          icon={<FileText className="h-5 w-5" />}
+          label="Medical Records"
+          value={records.length}
+          to="/dashboard/records"
+          accent="bg-emerald-50 text-emerald-700"
+        />
+        <StatCard
+          icon={<ScrollText className="h-5 w-5" />}
+          label="Prescriptions"
+          value={prescriptions.length}
+          to="/dashboard/prescriptions"
+          accent="bg-sky-50 text-sky-700"
+        />
+        <StatCard
+          icon={<ShieldCheck className="h-5 w-5" />}
+          label="Active Access"
+          value={activeAccess.length}
+          to="/dashboard/access"
+          accent="bg-amber-50 text-amber-700"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -138,13 +142,13 @@ export const PatientOverviewPage = () => {
               </p>
             ) : (
               <ul className="divide-y divide-ink-200">
-                {records.slice(0, 4).map((r) => (
-                  <li key={r._id} className="flex items-center justify-between gap-3 py-3">
+                {records.slice(0, 4).map((record) => (
+                  <li key={record._id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink-700">{r.title}</p>
-                      <p className="text-xs text-ink-400">{RECORD_CATEGORY_LABELS[r.category]} · {formatDate(r.createdAt)}</p>
+                      <p className="truncate text-sm font-medium text-ink-700">{record.title}</p>
+                      <p className="text-xs text-ink-400">{RECORD_CATEGORY_LABELS[record.category]} · {formatDate(record.createdAt)}</p>
                     </div>
-                    <IntegrityBadge status={r.verificationStatus} />
+                    <IntegrityBadge status={record.verificationStatus} />
                   </li>
                 ))}
               </ul>
@@ -152,94 +156,39 @@ export const PatientOverviewPage = () => {
           </CardContent>
         </Card>
 
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Latest Vitals</CardTitle>
-              <Link to="/dashboard/vitals" className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
-                <HeartPulse className="h-3.5 w-3.5" />
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {latestVital ? (
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { label: 'Heart rate', value: latestVital.heartRate ? `${latestVital.heartRate}` : null, unit: 'BPM' },
-                    { label: 'SpO₂', value: latestVital.spo2 ? `${latestVital.spo2}` : null, unit: '%' },
-                    { label: 'Temp', value: latestVital.temperature ? `${latestVital.temperature}` : null, unit: '°C' }
-                  ].map((s) => (
-                    <div key={s.label} className="rounded-lg bg-ink-100/60 p-3 text-center">
-                      <p className="text-lg font-bold text-ink-800">{s.value ?? '—'} <span className="text-xs font-normal text-ink-400">{s.unit}</span></p>
-                      <p className="mt-0.5 text-[10px] uppercase tracking-wide text-ink-400">{s.label}</p>
+        <Card>
+          <CardHeader>
+            <CardTitle>Active Doctor Access</CardTitle>
+            <Link to="/dashboard/access" className="text-xs font-medium text-emerald-600 hover:text-emerald-700">
+              Manage
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {activeAccess.length === 0 ? (
+              <div className="py-4 text-center">
+                <p className="text-xs text-ink-400">No active doctor access.</p>
+                <Link to="/dashboard/connect" className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
+                  <QrCode className="h-3.5 w-3.5" /> Connect to Doctor
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {activeAccess.slice(0, 2).map((access) => (
+                  <div key={access._id} className="rounded-lg bg-ink-100/60 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-medium text-ink-700">{access.doctor?.name}</p>
+                      <AccessStatusBadge status="approved" />
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="py-4 text-center text-xs text-ink-400">No readings yet.</p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Active Doctor Access</CardTitle>
-              <Link to="/dashboard/access" className="text-xs font-medium text-emerald-600 hover:text-emerald-700">
-                Manage
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {activeAccess.length === 0 ? (
-                <div className="py-4 text-center">
-                  <p className="text-xs text-ink-400">No active doctor access.</p>
-                  <Link to="/dashboard/connect" className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
-                    <QrCode className="h-3.5 w-3.5" /> Connect to Doctor
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {activeAccess.slice(0, 2).map((a) => (
-                    <div key={a._id} className="rounded-lg bg-ink-100/60 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-medium text-ink-700">{a.doctor?.name}</p>
-                        <AccessStatusBadge status="approved" />
-                      </div>
-                      <p className="mt-1 text-[11px] text-ink-400">
-                        Expires {a.expiresAt ? `in ${countdownLabel(a.expiresAt)}` : '—'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Security Events</CardTitle>
-          <Link to="/dashboard/audit" className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700">
-            <FileClock className="h-3.5 w-3.5" /> Full history
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {audit.length === 0 ? (
-            <p className="py-4 text-center text-xs text-ink-400">No security events yet.</p>
-          ) : (
-            <ul className="divide-y divide-ink-200">
-              {audit.slice(0, 4).map((e) => (
-                <li key={e._id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-ink-700">{e.details?.title || e.action.replace(/_/g, ' ')}</p>
-                    <p className="text-xs text-ink-400">{e.actorName} · {formatDateTime(e.createdAt)}</p>
+                    <p className="mt-1 text-[11px] text-ink-400">
+                      Expires {access.expiresAt ? `in ${countdownLabel(access.expiresAt)}` : '—'}
+                    </p>
                   </div>
-                  <span className="shrink-0 text-[11px] capitalize text-ink-400">{e.action.replace(/_/g, ' ')}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };

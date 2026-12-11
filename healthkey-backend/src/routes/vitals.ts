@@ -163,4 +163,18 @@ router.get('/patient/:patientId', auth, requirePatientAccess('vitals'), async (r
   }
 });
 
+router.post('/patient/:patientId/ingest', auth, authorize('doctor'), requirePatientAccess('vitals'), async (req: AuthRequest, res) => {
+  try {
+    const validated = vitalSchema.parse(req.body);
+    const vital = await Vital.create({
+      ...validated,
+      patientId: req.params.patientId,
+      deviceId: validated.deviceId || 'doctor-live-reading'
+    });
+    res.status(201).json(vital);
+  } catch (err: any) {
+    res.status(400).json({ message: err.message || 'Failed to update patient vitals' });
+  }
+});
+
 export default router;

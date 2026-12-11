@@ -9,7 +9,6 @@ import DoctorLogin from './pages/DoctorLogin';
 import { PatientOverviewPage } from './pages/patient/OverviewPage';
 import { PatientRecordsPage } from './pages/patient/RecordsPage';
 import { PatientPrescriptionsPage } from './pages/patient/PrescriptionsPage';
-import { PatientVitalsPage } from './pages/patient/VitalsPage';
 import { PatientAccessControlPage } from './pages/patient/AccessControlPage';
 import { PatientAuditPage } from './pages/patient/AuditPage';
 import { ConnectDoctorPage } from './pages/patient/ConnectDoctorPage';
@@ -65,7 +64,7 @@ function App() {
         <Route path="overview" element={<PatientOverviewPage />} />
         <Route path="records" element={<PatientRecordsPage />} />
         <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
-        <Route path="vitals" element={<PatientVitalsPage />} />
+        <Route path="vitals" element={<Navigate to="/dashboard/overview" replace />} />
         <Route path="access" element={<PatientAccessControlPage />} />
         <Route path="audit" element={<PatientAuditPage />} />
         <Route path="connect" element={<ConnectDoctorPage />} />

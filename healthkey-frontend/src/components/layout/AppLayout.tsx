@@ -4,7 +4,6 @@ import {
   Activity,
   CalendarClock,
   FileText,
-  HeartPulse,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -27,7 +26,6 @@ const patientNav = [
   { to: '/dashboard/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/dashboard/records', label: 'Medical Records', icon: FileText },
   { to: '/dashboard/prescriptions', label: 'Prescriptions', icon: ScrollText },
-  { to: '/dashboard/vitals', label: 'Vitals', icon: HeartPulse },
   { to: '/dashboard/connect', label: 'Connect Doctor', icon: QrCode },
   { to: '/dashboard/access', label: 'Access & Consent', icon: ShieldCheck },
   { to: '/dashboard/audit', label: 'Security & Audit', icon: FileClock }

@@ -223,7 +223,9 @@ export const vitalsAPI = {
   startDevicePairing: (name: string) =>
     api.post<{ pairingCode: string; expiresInSeconds: number; deviceId: string }>('/vitals/devices/pair/start', { name }),
   getDevices: () => api.get<Esp32Device[]>('/vitals/devices'),
-  disconnectDevice: (id: string) => api.delete<{ message: string }>(`/vitals/devices/${id}`)
+  disconnectDevice: (id: string) => api.delete<{ message: string }>(`/vitals/devices/${id}`),
+  updatePatientVitals: (patientId: string, data: Partial<Vital>) =>
+    api.post<Vital>(`/vitals/patient/${patientId}/ingest`, data)
 };
 
 export const auditAPI = {

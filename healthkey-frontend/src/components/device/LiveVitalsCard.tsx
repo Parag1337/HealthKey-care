@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { ErrorState } from '../ui/Feedback';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { getErrorMessage, vitalsAPI } from '../../lib/api';
 
 interface SerialReaderLike { read(): Promise<{ value?: Uint8Array; done: boolean }>; releaseLock(): Promise<void>; }
 interface SerialPortLike { readable?: { getReader(): SerialReaderLike }; open(options: { baudRate: number }): Promise<void>; close(): Promise<void>; }
@@ -27,9 +28,9 @@ interface Reading {
 }
 
 const BLE_SERVICE = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-const BLE_LIVE_DATA = '6d5b3f60-0ea4-4b4a-8a25-d7c0c6e5d1a';
+const BLE_LIVE_DATA = '6d5b3f60-0ea4-4b4a-8a25-d7c0c6e5d1a1';
 
-export function LiveVitalsCard() {
+export function LiveVitalsCard({ patientId }: { patientId: string }) {
   const [source, setSource] = useState<'usb' | 'bluetooth'>('usb');
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,6 +39,8 @@ export function LiveVitalsCard() {
   const [finalBpm, setFinalBpm] = useState<number | null>(null);
   const [samplingActive, setSamplingActive] = useState(false);
   const [samplingSeconds, setSamplingSeconds] = useState(30);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
   const serialPortRef = useRef<SerialPortLike | null>(null);
   const serialReaderRef = useRef<SerialReaderLike | null>(null);
   const bluetoothDeviceRef = useRef<BluetoothDeviceLike | null>(null);
@@ -214,6 +217,24 @@ export function LiveVitalsCard() {
     return () => window.clearInterval(timer);
   }, [connected, finishSampling]);
 
+  const saveFinalReading = async () => {
+    if (!patientId || finalBpm === null) return;
+    setSaving(true);
+    setSaveMessage('');
+    try {
+      await vitalsAPI.updatePatientVitals(patientId, {
+        heartRate: finalBpm,
+        temperature: stats.temp.latest ?? undefined,
+        data: { source: 'Doctor 30-second live ESP32 measurement' }
+      });
+      setSaveMessage('Final reading saved to the patient vitals history.');
+    } catch (err) {
+      setSaveMessage(getErrorMessage(err, 'Could not save patient vitals.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -246,6 +267,14 @@ export function LiveVitalsCard() {
           <Card><CardContent><p className="stat-label">Temperature range</p><p className="mt-1 text-lg font-bold">{stats.temp.min !== null ? `${stats.temp.min.toFixed(1)}–${stats.temp.max?.toFixed(1)}°C` : '—'}</p><p className="text-xs text-ink-400">Avg {stats.temp.avg?.toFixed(2) ?? '—'} °C</p></CardContent></Card>
         </div>
         {readings.length ? <div className="h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={readings} margin={{ top: 10, right: 10, bottom: 5, left: -20 }}><CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" /><XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={28} /><YAxis yAxisId="heart" tick={{ fontSize: 10 }} /><YAxis yAxisId="temp" orientation="right" tick={{ fontSize: 10 }} /><YAxis yAxisId="pulse" orientation="right" tick={{ fontSize: 10 }} /><Tooltip /><Line yAxisId="heart" type="monotone" dataKey="heartRate" name="Heart rate (BPM)" stroke="#ef4444" dot={false} isAnimationActive={false} /><Line yAxisId="temp" type="monotone" dataKey="temperature" name="Temperature (°C)" stroke="#0d9488" dot={false} isAnimationActive={false} /><Line yAxisId="pulse" type="monotone" dataKey="pulseRaw" name="Pulse raw (ADC)" stroke="#8b5cf6" dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div> : <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-ink-200 bg-ink-50 text-sm text-ink-400">Connect to an ESP32 to begin live readings.</div>}
+        {finalBpm !== null && (
+          <div className="mt-4">
+            <Button onClick={saveFinalReading} loading={saving} className="w-full">
+              Save final reading
+            </Button>
+            {saveMessage && <p className="mt-2 text-center text-sm text-ink-500">{saveMessage}</p>}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

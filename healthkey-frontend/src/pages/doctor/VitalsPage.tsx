@@ -105,7 +105,7 @@ export const DoctorVitalsPage = () => {
         </>
       )}
 
-      {vitalsAllowed && patientId && <LiveVitalsCard />}
+      {vitalsAllowed && patientId && <LiveVitalsCard patientId={patientId} />}
     </div>
   );
 };
