@@ -115,7 +115,16 @@ router.get('/doctor/my', auth, authorize('doctor'), async (req: AuthRequest, res
     const prescriptions = await Prescription.find({ doctorId: req.user!._id })
       .populate('patientId', 'name email')
       .sort({ createdAt: -1 });
-    res.json(prescriptions);
+    res.json(
+      prescriptions.map((prescription) => {
+        const plain: any = prescription.toObject();
+        if (plain.patientId && typeof plain.patientId === 'object') {
+          plain.patient = plain.patientId;
+          plain.patientId = String(plain.patientId._id);
+        }
+        return plain;
+      })
+    );
   } catch (err: any) {
     res.status(500).json({ message: 'Could not load prescriptions.' });
   }

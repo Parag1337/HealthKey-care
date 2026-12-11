@@ -85,7 +85,7 @@ export const DoctorPrescriptionsPage = () => {
                 <div>
                   <CardTitle>{p.diagnosis}</CardTitle>
                   <p className="mt-0.5 text-xs text-ink-500">
-                    Patient {p.patientId.slice(-5).toUpperCase()} · {formatDateTime(p.createdAt)}
+                    Patient {typeof p.patientId === 'string' ? p.patientId.slice(-5).toUpperCase() : '—'} · {formatDateTime(p.createdAt)}
                   </p>
                 </div>
               </CardHeader>

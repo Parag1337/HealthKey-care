@@ -1,23 +1,25 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <BluetoothSerial.h>
 
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 
-#define BLE_SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
-#define BLE_PAIR_CONFIG_UUID    "beb5483e-36e1-4688-b7f5-ea07361b26a8"
-#define BLE_PAIR_STATUS_UUID    "1fd7ad3f-5c1d-4b8d-a8df-c4de2710ed9a"
+#define TEMP_PIN 4
+#define PULSE_PIN 34
 
-BLECharacteristic* pairConfigCharacteristic;
-BLECharacteristic* pairStatusCharacteristic;
-BLEServer* bleServer;
+const int PULSE_SAMPLE_INTERVAL = 5;
+const int MIN_BEAT_INTERVAL = 300;
+const int MAX_BEAT_INTERVAL = 1500;
+const int MIN_VALID_BPM = 65;
+const int MAX_VALID_BPM = 100;
+
+BluetoothSerial SerialBT;
 Preferences preferences;
 
 String pairingCode;
@@ -27,50 +29,29 @@ String deviceKey;
 String deviceId;
 String pairingStatus = "waiting";
 
-class PairConfigCallbacks : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic* characteristic) override {
-    String payload = characteristic->getValue();
-    if (payload.length() == 0) return;
+OneWire oneWire(TEMP_PIN);
+DallasTemperature temperatureSensor(&oneWire);
 
-    StaticJsonDocument<512> doc;
-    DeserializationError error = deserializeJson(doc, payload);
-    if (error) {
-      setPairStatus("invalid-json");
-      return;
-    }
+int rawValue = 0;
+float baseline = 0;
+float signalLevel = 0;
+float bpm = 0;
+float temperature = 0;
+float pulseEnvelope = 0;
+unsigned long pulseValidUntil = 0;
+bool baselineInitialized = false;
+bool aboveThreshold = false;
+bool temperatureConnected = false;
+unsigned long lastPulseSampleTime = 0;
+unsigned long lastBeatTime = 0;
+unsigned long lastTemperatureRead = 0;
 
-    pairingCode = doc["pairingCode"] | "";
-    serverUrl = doc["serverUrl"] | "";
-    apiPath = doc["apiPath"] | "/api/vitals";
-
-    if (pairingCode.length() != 6 || serverUrl.length() == 0) {
-      setPairStatus("invalid-payload");
-      return;
-    }
-
-    setPairStatus("pairing");
-    if (pairWithBackend()) {
-      setPairStatus("paired");
-    } else {
-      setPairStatus("pairing-failed");
-    }
-  }
-};
-
-class ServerCallbacks : public BLEServerCallbacks {
-  void onDisconnect(BLEServer* server) override {
-    BLEAdvertising* advertising = server->getAdvertising();
-    advertising->start();
-  }
-};
+void setPairStatus(const String& status);
+bool pairWithBackend();
 
 void setPairStatus(const String& status) {
   pairingStatus = status;
-  if (pairStatusCharacteristic) {
-    pairStatusCharacteristic->setValue(status);
-    pairStatusCharacteristic->notify();
-  }
-  Serial.println("Pairing status: " + status);
+  SerialBT.println("Pairing status: " + status);
 }
 
 bool pairWithBackend() {
@@ -134,12 +115,14 @@ bool ingestVitals() {
   StaticJsonDocument<256> payload;
   payload["deviceId"] = deviceId;
 
-  // Replace these placeholder values with actual sensor readings.
-  // Only add fields for sensors that are currently available.
-  payload["heartRate"] = 78;
-  payload["spo2"] = 98;
-  payload["temperature"] = 36.7;
-  payload["data"]["source"] = "ESP32";
+  // Upload only sensors that currently have a valid reading.
+  if (bpm >= MIN_VALID_BPM && bpm <= MAX_VALID_BPM && millis() <= pulseValidUntil) {
+    payload["heartRate"] = round(bpm * 10) / 10.0f;
+  }
+  if (temperatureConnected) {
+    payload["temperature"] = round(temperature * 100) / 100.0f;
+  }
+  payload["data"]["source"] = "ESP32 USB/Bluetooth sensor";
 
   String body;
   serializeJson(payload, body);
@@ -155,40 +138,116 @@ bool ingestVitals() {
   return true;
 }
 
-void startBleProvisioning() {
-  BLEDevice::init("HealthKey-" + deviceId);
-  bleServer = BLEDevice::createServer();
-  bleServer->setCallbacks(new ServerCallbacks());
+void startLiveBluetooth() {
+  if (SerialBT.begin("ESP32_Health_Monitor")) {
+    Serial.println("Classic Bluetooth started: ESP32_Health_Monitor");
+  } else {
+    Serial.println("Classic Bluetooth initialization failed.");
+  }
+}
 
-  BLEService* service = bleServer->createService(BLE_SERVICE_UUID);
+float filteredPulse = 0;
+float dcPulse = 0;
+float pulseHigh = 0;
+float pulseLow = 4095;
+unsigned long calibrationUntil = 0;
 
-  pairConfigCharacteristic = service->createCharacteristic(
-    BLE_PAIR_CONFIG_UUID,
-    BLECharacteristic::PROPERTY_WRITE
-  );
-  pairConfigCharacteristic->setCallbacks(new PairConfigCallbacks());
+void readHeartRate() {
+  unsigned long now = millis();
+  if (now - lastPulseSampleTime < PULSE_SAMPLE_INTERVAL) return;
+  lastPulseSampleTime = now;
 
-  pairStatusCharacteristic = service->createCharacteristic(
-    BLE_PAIR_STATUS_UUID,
-    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
-  );
-  pairStatusCharacteristic->addDescriptor(new BLE2902());
-  pairStatusCharacteristic->setValue("waiting");
+  rawValue = analogRead(PULSE_PIN);
 
-  service->start();
+  if (filteredPulse == 0) {
+    filteredPulse = rawValue;
+    dcPulse = rawValue;
+  }
 
-  BLEAdvertising* advertising = BLEDevice::getAdvertising();
-  advertising->addServiceUUID(BLE_SERVICE_UUID);
-  advertising->setScanResponse(true);
-  advertising->setMinPreferred(0x06);
-  advertising->setMinPreferred(0x12);
-  advertising->start();
+  // Smooth noise while preserving the rising/falling pulse edge.
+  filteredPulse = filteredPulse * 0.82f + rawValue * 0.18f;
+  dcPulse = dcPulse * 0.992f + rawValue * 0.008f;
+  signalLevel = filteredPulse - dcPulse;
 
-  Serial.println("BLE provisioning active.");
+  if (pulseHigh == 0) {
+    pulseHigh = rawValue;
+  }
+
+  // First 4 seconds: learn the normal ADC range and finger signal range.
+  if (now < 4000) {
+    pulseLow = min(pulseLow, (float)rawValue);
+    pulseHigh = max(pulseHigh, (float)rawValue);
+  } else {
+    pulseLow = pulseLow * 0.999f + rawValue * 0.001f;
+    pulseHigh = pulseHigh * 0.999f + rawValue * 0.001f;
+  }
+
+  float peakRange = max(25.0f, pulseHigh - pulseLow);
+  float threshold = dcPulse + peakRange * 0.32f;
+
+  // Require an actual positive crossing and a physiological refractory period.
+  if (rawValue > threshold && !aboveThreshold) {
+    aboveThreshold = true;
+    unsigned long beatInterval = lastBeatTime == 0 ? 0 : now - lastBeatTime;
+
+    if (beatInterval >= MIN_BEAT_INTERVAL && beatInterval <= MAX_BEAT_INTERVAL) {
+      float newBPM = 60000.0f / beatInterval;
+      if (newBPM >= MIN_VALID_BPM && newBPM <= MAX_VALID_BPM) {
+        bpm = bpm == 0 ? newBPM : (bpm * 0.75f) + (newBPM * 0.25f);
+        pulseValidUntil = now + 5000;
+        Serial.printf("Pulse beat: interval=%lums, BPM=%.1f, raw=%d\n", beatInterval, bpm, rawValue);
+      }
+    }
+
+    lastBeatTime = now;
+  }
+
+  if (rawValue < threshold - peakRange * 0.15f) {
+    aboveThreshold = false;
+  }
+
+  if (now > pulseValidUntil) bpm = 0;
+}
+
+void readTemperature() {
+  temperatureSensor.requestTemperatures();
+  float tempC = temperatureSensor.getTempCByIndex(0);
+  if (tempC != DEVICE_DISCONNECTED_C && tempC >= -55 && tempC <= 125) {
+    temperature = tempC;
+    temperatureConnected = true;
+  } else {
+    temperatureConnected = false;
+  }
+}
+
+void sendLiveData() {
+  StaticJsonDocument<192> doc;
+  if (bpm >= MIN_VALID_BPM && bpm <= MAX_VALID_BPM && millis() <= pulseValidUntil) {
+    doc["heartRate"] = round(bpm * 10) / 10.0f;
+  } else {
+    doc["heartRate"] = nullptr;
+  }
+  if (temperatureConnected) {
+    doc["temperature"] = round(temperature * 100) / 100.0f;
+  } else {
+    doc["temperature"] = nullptr;
+  }
+  doc["pulseRaw"] = rawValue;
+  doc["pulseConnected"] = rawValue > 20 && rawValue < 4090;
+
+  String payload;
+  serializeJson(doc, payload);
+  Serial.println(payload);
+
+  SerialBT.println(payload);
 }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(PULSE_PIN, INPUT);
+  analogReadResolution(12);
+  analogSetPinAttenuation(PULSE_PIN, ADC_11db);
+
   deviceId = WiFi.macAddress();
   deviceId.replace(":", "");
 
@@ -206,7 +265,7 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("Wi-Fi connected: " + WiFi.localIP().toString());
   } else {
-    Serial.println("Wi-Fi not connected. BLE provisioning can still configure the pairing code.");
+    Serial.println("Wi-Fi not connected. USB and Classic Bluetooth live data are still available.");
   }
 
   preferences.begin("healthkey", true);
@@ -219,11 +278,14 @@ void setup() {
     Serial.println("Loaded saved ESP32 device key.");
   }
 
-  startBleProvisioning();
+  temperatureSensor.begin();
+
+  startLiveBluetooth();
 }
 
 void loop() {
   static unsigned long lastUpload = 0;
+  static unsigned long lastLiveSend = 0;
 
   if (WiFi.status() != WL_CONNECTED) {
     WiFi.reconnect();
@@ -232,6 +294,18 @@ void loop() {
   if (deviceKey.length() > 0 && millis() - lastUpload >= 15000) {
     lastUpload = millis();
     ingestVitals();
+  }
+
+  readHeartRate();
+
+  if (millis() - lastTemperatureRead >= 5000) {
+    lastTemperatureRead = millis();
+    readTemperature();
+  }
+
+  if (millis() - lastLiveSend >= 500) {
+    lastLiveSend = millis();
+    sendLiveData();
   }
 
   delay(100);

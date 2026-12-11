@@ -9,6 +9,7 @@ import { EmptyState, ErrorState } from '../../components/ui/Feedback';
 import { NoAccessNotice } from '../../components/records/RecordCard';
 import { formatDateTime } from '../../lib/format';
 import { useActiveAccessPermissions } from '../../hooks/useActiveAccess';
+import { LiveVitalsCard } from '../../components/device/LiveVitalsCard';
 
 export const DoctorVitalsPage = () => {
   const { patients, loading: loadingPatients, hasPermission } = useActiveAccessPermissions();
@@ -103,6 +104,8 @@ export const DoctorVitalsPage = () => {
           )}
         </>
       )}
+
+      {vitalsAllowed && patientId && <LiveVitalsCard />}
     </div>
   );
 };
