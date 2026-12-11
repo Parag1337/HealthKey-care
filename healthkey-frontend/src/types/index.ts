@@ -85,6 +85,16 @@ export interface Vital {
   createdAt: string;
 }
 
+export interface Esp32Device {
+  _id: string;
+  deviceId?: string;
+  name: string;
+  status: 'pairing' | 'paired';
+  lastSeenAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AccessRequest {
   _id: string;
   patientId: string;

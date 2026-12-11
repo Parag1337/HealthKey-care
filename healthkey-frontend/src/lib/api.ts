@@ -17,7 +17,8 @@ import {
   SlotsResponse,
   User,
   VerificationResult,
-  Vital
+  Vital,
+  Esp32Device
 } from '../types';
 
 export type { DoctorRegisterPayload, PatientRegisterPayload } from '../types';
@@ -218,7 +219,11 @@ export const prescriptionsAPI = {
 export const vitalsAPI = {
   ingest: (data: Partial<Vital>) => api.post<Vital>('/vitals/ingest', data),
   getMyVitals: () => api.get<Vital[]>('/vitals/my'),
-  getPatientVitals: (patientId: string) => api.get<Vital[]>(`/vitals/patient/${patientId}`)
+  getPatientVitals: (patientId: string) => api.get<Vital[]>(`/vitals/patient/${patientId}`),
+  startDevicePairing: (name: string) =>
+    api.post<{ pairingCode: string; expiresInSeconds: number; deviceId: string }>('/vitals/devices/pair/start', { name }),
+  getDevices: () => api.get<Esp32Device[]>('/vitals/devices'),
+  disconnectDevice: (id: string) => api.delete<{ message: string }>(`/vitals/devices/${id}`)
 };
 
 export const auditAPI = {
